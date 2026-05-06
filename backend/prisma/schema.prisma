@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Lottery {
+  id           String          @id @default(uuid())
+  name         String          @unique
+  totalNumbers Int
+  drawCount    Int             @default(0)
+  config       Json?
+  maxNumbers   Int             @default(100)
+  minNumbers   Int             @default(1)
+  lastSyncAt   DateTime?
+  draws        Draw[]
+  games        GeneratedGame[]
+  stats        NumberStats[]
+
+  @@map("lottery_info")
+}
+
+model Draw {
+  id            String   @id @default(uuid())
+  lotteryId     String
+  contestNumber Int
+  drawDate      DateTime
+  numbers       Int[]
+  isAccumulated Boolean? @default(false)
+  prizeValue    Float?
+  details       Json?
+  lottery       Lottery  @relation(fields: [lotteryId], references: [id])
+
+  @@unique([lotteryId, contestNumber])
+  @@map("lottery_draws")
+}
+
+model NumberStats {
+  id           String    @id @default(uuid())
+  lotteryId    String
+  number       Int
+  frequency    Int       @default(0)
+  delay        Int       @default(0)
+  lastDrawnAt  DateTime?
+  advancedData Json?
+  lottery      Lottery   @relation(fields: [lotteryId], references: [id])
+
+  @@unique([lotteryId, number])
+  @@map("lottery_number_stats")
+}
+
+model GeneratedGame {
+  id           String   @id @default(uuid())
+  lotteryId    String
+  numbers      Int[]
+  strategyUsed String
+  createdAt    DateTime @default(now())
+  specialItems Json?
+  lottery      Lottery  @relation(fields: [lotteryId], references: [id])
+
+  @@map("lottery_generated_games")
+}
+
+model Strategy {
+  id    String @id @default(uuid())
+  name  String @unique
+  rules Json
+
+  @@map("lottery_strategies")
+}
