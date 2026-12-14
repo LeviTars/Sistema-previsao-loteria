@@ -13,7 +13,6 @@ import { WorkerModule } from './workers/worker.module';
     BullModule.forRoot({
       connection: {
         url: process.env.REDIS_URL,
-        tls: {}, // Required for Upstash
       },
     }),
 

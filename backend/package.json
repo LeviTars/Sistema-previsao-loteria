@@ -6,6 +6,10 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
+    "infra:up": "docker compose -f ../compose.yaml up -d",
+    "infra:down": "docker compose -f ../compose.yaml down",
+    "infra:logs": "docker compose -f ../compose.yaml logs -f postgres redis",
+    "db:setup": "prisma db push",
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",

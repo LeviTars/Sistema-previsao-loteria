@@ -96,6 +96,28 @@ Acesse o sistema em: `http://localhost:3000`
 
 ---
 
+## Infraestrutura local com Docker
+
+O PostgreSQL e o Redis rodam em containers identificados pelo projeto:
+
+- PostgreSQL: `sistema-loteria-postgres`, disponível em `127.0.0.1:5439`
+- Redis: `sistema-loteria-redis`, disponível em `127.0.0.1:6380`
+
+Na pasta `backend`, execute:
+
+```bash
+npm run infra:up
+npm run db:setup
+```
+
+Para encerrar os containers sem apagar os dados persistidos:
+
+```bash
+npm run infra:down
+```
+
+---
+
 ## 🗄️ Modelo de Dados (Prisma)
 
 O sistema conta com as seguintes entidades principais:
