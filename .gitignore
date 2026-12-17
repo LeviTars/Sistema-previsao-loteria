@@ -30,12 +30,15 @@ yarn-error.log*
 .DS_Store
 
 # Prisma
-/backend/prisma/migrations/
 /backend/prisma/*.db
 /backend/prisma/*.db-journal
 
 # Testing
 coverage/
+
+# Python
+__pycache__/
+*.pyc
 
 # OS
 Thumbs.db

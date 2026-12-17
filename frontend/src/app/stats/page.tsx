@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { getLotteries, getStats, getAIPicks } from '@/lib/api';
-import { TrendingUp, Clock, Info, Brain, Zap, Target } from 'lucide-react';
+import type { Lottery, NumberStat } from '@/lib/types';
+import { Clock, Brain, Target } from 'lucide-react';
 
 export default function StatsPage() {
-  const [lotteries, setLotteries] = useState<any[]>([]);
+  const [lotteries, setLotteries] = useState<Lottery[]>([]);
   const [selectedLottery, setSelectedLottery] = useState('');
-  const [stats, setStats] = useState<any[]>([]);
-  const [aiPicks, setAiPicks] = useState<any[]>([]);
+  const [stats, setStats] = useState<NumberStat[]>([]);
+  const [aiPicks, setAiPicks] = useState<NumberStat[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -19,8 +20,7 @@ export default function StatsPage() {
     setSelectedLottery(name);
     setLoading(true);
     try {
-      const statsRes = await getStats(name);
-      const aiRes = await getAIPicks(name);
+      const [statsRes, aiRes] = await Promise.all([getStats(name), getAIPicks(name)]);
       setStats(statsRes.data);
       setAiPicks(aiRes.data);
     } catch (err) {
@@ -73,7 +73,7 @@ export default function StatsPage() {
                     <div className={`ball ${selectedLottery}`} style={{ margin: '0 auto 0.5rem' }}>
                       {pick.number}
                     </div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Confidence</div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Probabilidade estimada</div>
                     <div style={{ fontWeight: 'bold', color: 'var(--primary)' }}>{pick.advancedData?.aiScore}%</div>
                   </div>
                 ))}
@@ -85,7 +85,7 @@ export default function StatsPage() {
             <div className="glass-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', color: 'var(--secondary)' }}>
                 <Target />
-                <h3>Top 20 Probabilidade (Poisson)</h3>
+                <h3>Frequência histórica</h3>
               </div>
               
               <div style={{ overflowX: 'auto' }}>
@@ -93,7 +93,7 @@ export default function StatsPage() {
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
                       <th style={{ padding: '0.8rem' }}>#</th>
-                      <th style={{ padding: '0.8rem' }}>Prob. Próximo</th>
+                      <th style={{ padding: '0.8rem' }}>Taxa observada</th>
                       <th style={{ padding: '0.8rem' }}>Ciclo Médio</th>
                     </tr>
                   </thead>
@@ -106,10 +106,7 @@ export default function StatsPage() {
                           </div>
                         </td>
                         <td style={{ padding: '0.8rem' }}>
-                           <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                             <Zap size={14} color="var(--warning)" />
-                             {stat.advancedData?.poissonProb || 0}%
-                           </div>
+                           {((stat.advancedData?.historicalRate ?? 0) * 100).toFixed(2)}%
                         </td>
                         <td style={{ padding: '0.8rem', color: 'var(--text-muted)' }}>
                           {stat.advancedData?.avgCycle || 0} draws
@@ -138,7 +135,7 @@ export default function StatsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {stats
+                    {[...stats]
                       .sort((a, b) => (b.delay || 0) - (a.delay || 0))
                       .slice(0, 15)
                       .map((stat) => (

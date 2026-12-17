@@ -1,145 +1,102 @@
-import os
-import pandas as pd
-import psycopg2
-from psycopg2 import extras
-from dotenv import load_dotenv
 import json
+import math
+import os
+from urllib.parse import parse_qs, urlparse
+
 import numpy as np
-from scipy.stats import poisson
-from urllib.parse import urlparse, parse_qs
+import psycopg2
+from dotenv import load_dotenv
+from psycopg2 import extras
 
-# Load environment variables
-load_dotenv(os.path.join(os.path.dirname(__file__), '../.env'))
 
-DATABASE_URL = os.getenv('DATABASE_URL')
+load_dotenv(os.path.join(os.path.dirname(__file__), "../.env"))
+DATABASE_URL = os.getenv("DATABASE_URL")
 
-def calculate_cycle_stats(draws_series, total_numbers, number):
-    """Calcula a média de atraso (ciclo) para um número específico."""
-    appearances = []
-    # Reverse to process from oldest to newest
-    reversed_draws = list(reversed(draws_series))
-    for i, draw in enumerate(reversed_draws):
-        if number in draw:
-            appearances.append(i)
-    
+
+def cycle_stats(draws_oldest_first, number):
+    appearances = [index for index, draw in enumerate(draws_oldest_first) if number in draw]
     if not appearances:
-        return {"avgCycle": 0, "currentGap": len(draws_series), "cycleVolatility": 0}
-    
+        return {"average": None, "currentGap": len(draws_oldest_first), "volatility": None}
+    current_gap = len(draws_oldest_first) - 1 - appearances[-1]
     if len(appearances) < 2:
-        return {"avgCycle": 0, "currentGap": len(draws_series) - 1 - appearances[-1], "cycleVolatility": 0}
-    
+        return {"average": None, "currentGap": current_gap, "volatility": None}
     gaps = np.diff(appearances)
-    avg_cycle = float(np.mean(gaps))
-    current_gap = len(draws_series) - 1 - appearances[-1]
-    
     return {
-        "avgCycle": round(avg_cycle, 2),
+        "average": round(float(np.mean(gaps)), 2),
         "currentGap": int(current_gap),
-        "cycleVolatility": round(float(np.std(gaps)), 2)
+        "volatility": round(float(np.std(gaps)), 2),
     }
 
+
 def run_analysis():
-    print("Starting advanced mathematical analysis...")
-    
-    # Parse DATABASE_URL to get clean URL and schema
-    parsed_url = urlparse(DATABASE_URL)
-    query_params = parse_qs(parsed_url.query)
-    schema = query_params.get('schema', ['public'])[0]
-    
-    # Remove query params for psycopg2
-    clean_db_url = DATABASE_URL.split('?')[0]
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not configured")
+    schema = parse_qs(urlparse(DATABASE_URL).query).get("schema", ["public"])[0]
+    connection = psycopg2.connect(DATABASE_URL.split("?")[0])
+    cursor = connection.cursor(cursor_factory=extras.RealDictCursor)
+    cursor.execute(f'SET search_path TO "{schema}"')
+    cursor.execute('SELECT id, name, "totalNumbers", config FROM lottery_info')
 
-    try:
-        conn = psycopg2.connect(clean_db_url)
-        cur = conn.cursor(cursor_factory=extras.RealDictCursor)
-        
-        # Set search path to current schema
-        cur.execute(f"SET search_path TO {schema}")
+    for lottery in cursor.fetchall():
+        config = lottery["config"] or {}
+        if config.get("predictive") is False:
+            print(f"Skipping unsupported statistics for {lottery['name']}.")
+            continue
+        cursor.execute(
+            'SELECT numbers FROM lottery_draws WHERE "lotteryId" = %s ORDER BY "contestNumber" ASC',
+            (lottery["id"],),
+        )
+        draws = [set(row["numbers"]) for row in cursor.fetchall()]
+        if not draws:
+            continue
 
-        print(f"Using schema: {schema}")
-        cur.execute("SELECT id, name, \"totalNumbers\" FROM lottery_info")
-        lotteries = cur.fetchall()
+        total_draws = len(draws)
+        number_min = int(config.get("numberMin", 1))
+        number_max = int(config.get("numberMax", lottery["totalNumbers"]))
+        observed_draw_size = float(np.mean([len(draw) for draw in draws]))
+        expected_rate = observed_draw_size / (number_max - number_min + 1)
+        recent = draws[-min(20, total_draws):]
 
-        for lottery in lotteries:
-            print(f"--- Analyzing {lottery['name']} with heavy math ---")
-            
-            cur.execute("SELECT numbers, \"contestNumber\" FROM lottery_draws WHERE \"lotteryId\" = %s ORDER BY \"contestNumber\" DESC", (lottery['id'],))
-            draws_data = cur.fetchall()
-            
-            if not draws_data:
-                continue
+        cursor.execute(
+            'SELECT number, "advancedData" FROM lottery_number_stats WHERE "lotteryId" = %s',
+            (lottery["id"],),
+        )
+        existing = {row["number"]: row["advancedData"] or {} for row in cursor.fetchall()}
 
-            # Convert to list of lists for cycle calculation
-            draws_list = [d['numbers'] for d in draws_data]
-            df = pd.DataFrame(draws_data)
-            total_draws = len(df)
-            
-            # Individual Number Analysis
-            all_numbers_flat = [num for sublist in df['numbers'] for num in sublist]
-            freq_counts = pd.Series(all_numbers_flat).value_counts()
-            
-            # Global Lottery Stats (for sum distribution)
-            all_sums = [sum(nums) for nums in df['numbers']]
-            
-            # Pairings analysis (Top 20 pairs)
-            pair_counts = {}
-            for nums in df['numbers']:
-                nums.sort()
-                for i in range(len(nums)):
-                    for j in range(i+1, len(nums)):
-                        pair = tuple(sorted((nums[i], nums[j])))
-                        pair_counts[pair] = pair_counts.get(pair, 0) + 1
-            
-            top_pairs = sorted(pair_counts.items(), key=lambda x: x[1], reverse=True)[:20]
-            top_pairs_formatted = [{"numbers": list(p[0]), "count": p[1]} for p in top_pairs]
-
-            # Update database for each number
-            # We use the configured totalNumbers for the lottery
-            total_range = lottery['totalNumbers']
-            
-            for num in range(1, total_range + 1):
-                num_freq = int(freq_counts.get(num, 0))
-                
-                # Math: Poisson Probability
-                actual_lambda = num_freq / total_draws if total_draws > 0 else 0
-                poisson_prob = float(poisson.pmf(1, actual_lambda)) if actual_lambda > 0 else 0
-                
-                # Math: Cycle Stats
-                cycle_data = calculate_cycle_stats(draws_list, total_range, num)
-                
-                # Math: Trend Score (Last 20 vs historical)
-                recent_df = df.head(20)
-                recent_f = sum(1 for nums in recent_df['numbers'] if num in nums)
-                historical_avg = num_freq / total_draws if total_draws > 0 else 0
-                recent_avg = recent_f / 20 if len(recent_df) > 0 else 0
-                trend_score = round(recent_avg / historical_avg, 2) if historical_avg > 0 else 1.0
-
-                advanced_data = {
-                    "trendScore": trend_score,
-                    "poissonProb": round(poisson_prob * 100, 2),
-                    "avgCycle": cycle_data["avgCycle"],
-                    "currentGap": cycle_data["currentGap"],
-                    "cycleVolatility": cycle_data["cycleVolatility"],
-                    "topPairings": [p for p in top_pairs_formatted if num in p["numbers"]],
-                    "expectedFreq": round(total_draws * (len(draws_list[0]) / total_range), 2)
+        for number in range(number_min, number_max + 1):
+            frequency = sum(number in draw for draw in draws)
+            historical_rate = frequency / total_draws
+            recent_rate = sum(number in draw for draw in recent) / len(recent)
+            variance = total_draws * expected_rate * (1 - expected_rate)
+            deviation_z = (frequency - total_draws * expected_rate) / math.sqrt(variance) if variance else 0.0
+            cycles = cycle_stats(draws, number)
+            advanced = existing.get(number, {})
+            advanced.update(
+                {
+                    "sampleSize": total_draws,
+                    "historicalRate": round(historical_rate, 6),
+                    "recentRate": round(recent_rate, 6),
+                    "expectedRate": round(expected_rate, 6),
+                    "frequencyDeviationZ": round(deviation_z, 4),
+                    "trendRatio": round(recent_rate / historical_rate, 4) if historical_rate else None,
+                    "avgCycle": cycles["average"],
+                    "currentGap": cycles["currentGap"],
+                    "cycleVolatility": cycles["volatility"],
                 }
+            )
+            advanced.pop("poissonProb", None)
+            advanced.pop("trendScore", None)
+            cursor.execute(
+                'UPDATE lottery_number_stats SET "advancedData" = %s, frequency = %s, delay = %s '
+                'WHERE "lotteryId" = %s AND number = %s',
+                (json.dumps(advanced), frequency, cycles["currentGap"], lottery["id"], number),
+            )
+        print(f"Analyzed {lottery['name']}: {total_draws} contests.")
 
-                cur.execute(f"""
-                    UPDATE {schema}.lottery_number_stats 
-                    SET "advancedData" = %s, frequency = %s, delay = %s
-                    WHERE "lotteryId" = %s AND "number" = %s
-                """, (json.dumps(advanced_data), num_freq, cycle_data["currentGap"], lottery['id'], num))
-                
-                if num % 10 == 0:
-                    print(f"  Processed {num} numbers...")
+    connection.commit()
+    cursor.close()
+    connection.close()
 
-        conn.commit()
-        cur.close()
-        conn.close()
-        print("Advanced analysis completed successfully.")
-
-    except Exception as e:
-        print(f"Error during math analysis: {e}")
 
 if __name__ == "__main__":
     run_analysis()

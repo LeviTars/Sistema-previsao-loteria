@@ -1,18 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { getStats, getDraws } from '@/lib/api';
+import type { Draw, DrawDetails, NumberStat } from '@/lib/types';
 import { TrendingUp, Clock, ArrowLeft, Dices, ChevronRight, Calculator, Calendar, Trophy, Users, MapPin } from 'lucide-react';
 import Link from 'next/link';
 
 export default function GameStatsPage() {
   const params = useParams();
-  const router = useRouter();
   const game = params.game as string;
   
-  const [stats, setStats] = useState<any[]>([]);
-  const [draws, setDraws] = useState<any[]>([]);
+  const [stats, setStats] = useState<NumberStat[]>([]);
+  const [draws, setDraws] = useState<Draw[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -25,7 +25,7 @@ export default function GameStatsPage() {
           getDraws(game)
         ]);
         // Sort stats by frequency desc
-        setStats(statsRes.data.sort((a: any, b: any) => b.frequency - a.frequency));
+        setStats([...(statsRes.data as NumberStat[])].sort((a, b) => b.frequency - a.frequency));
         setDraws(drawsRes.data);
       } catch (err) {
         console.error('Failed to load stats', err);
@@ -40,16 +40,16 @@ export default function GameStatsPage() {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
   };
 
-  const renderExtraInfo = (name: string, details: any) => {
+  const renderExtraInfo = (name: string, details?: DrawDetails | null) => {
     if (!details) return null;
     const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
     if (slug === 'maismilionaria' && (details.listaTrevos || details.trevosSorteados)) {
-      const trevos = details.listaTrevos || details.trevosSorteados;
+      const trevos = details.listaTrevos ?? details.trevosSorteados ?? [];
       return (
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginLeft: '0.25rem', marginTop: '1rem' }}>
           <span style={{ fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Trevos:</span>
-          {trevos.map((t: any, i: number) => (
+          {trevos.map((t, i) => (
             <div key={`trevo-${i}`} className="trevo" style={{ width: '32px', height: '32px', fontSize: '0.8rem' }}>{t}</div>
           ))}
         </div>
@@ -105,7 +105,7 @@ export default function GameStatsPage() {
       <main className="container" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
         <div style={{ textAlign: 'center' }}>
           <div className="ball" style={{ margin: '0 auto 1rem', animation: 'pulse 1.5s infinite' }}>?</div>
-          <p style={{ color: 'var(--text-muted)' }}>Analisando milhões de combinações...</p>
+          <p style={{ color: 'var(--text-muted)' }}>Carregando estatísticas históricas...</p>
         </div>
       </main>
     );
@@ -115,7 +115,6 @@ export default function GameStatsPage() {
   const details = latestDraw?.details;
 
   const topNumbers = stats.slice(0, 6);
-  const coldNumbers = [...stats].sort((a, b) => a.frequency - b.frequency).slice(0, 6);
   const delayedNumbers = [...stats].sort((a, b) => b.delay - a.delay).slice(0, 6);
 
   return (
@@ -169,7 +168,6 @@ export default function GameStatsPage() {
             {(() => {
               const slug = game.toLowerCase().replace(/[^a-z0-9]/g, '');
               const len = latestDraw.numbers.length;
-              console.log(`Rendering stats for ${slug} with ${len} numbers:`, latestDraw.numbers);
               if (slug === 'duplasena' && len === 12) {
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}>
@@ -216,7 +214,7 @@ export default function GameStatsPage() {
                 {details?.listaRateioPremio ? (
                   <table style={{ minWidth: '100%', fontSize: '0.85rem' }}>
                     <tbody>
-                      {details.listaRateioPremio.map((rateio: any, idx: number) => (
+                      {details.listaRateioPremio.map((rateio, idx) => (
                         <tr key={idx}>
                           <td style={{ padding: '0.75rem', fontWeight: 'bold' }}>{rateio.descricaoFaixa}</td>
                           <td style={{ padding: '0.75rem', textAlign: 'center' }}>{rateio.numeroDeGanhadores} ganhadores</td>
@@ -240,7 +238,7 @@ export default function GameStatsPage() {
               <div style={{ background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-md)', padding: '1rem', maxHeight: '250px', overflowY: 'auto', border: '1px solid var(--glass-border)' }}>
                 {details?.listaMunicipioUFGanhadores && details.listaMunicipioUFGanhadores.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                    {details.listaMunicipioUFGanhadores.map((loc: any, idx: number) => (
+                    {details.listaMunicipioUFGanhadores.map((loc, idx) => (
                       <div key={idx} style={{ fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between', paddingBottom: '0.5rem', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                         <span style={{ fontWeight: '500' }}>{loc.municipio} / {loc.uf}</span>
                         <span style={{ color: 'var(--primary)', fontWeight: 'bold' }}>{loc.ganhadores} apostas</span>
@@ -334,7 +332,7 @@ export default function GameStatsPage() {
                     </span>
                   </td>
                   <td>
-                    {s.advancedData?.trendScore && (
+                    {s.advancedData?.trendRatio != null && (
                       <span style={{ 
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -343,11 +341,11 @@ export default function GameStatsPage() {
                         borderRadius: '20px',
                         fontSize: '0.85rem',
                         fontWeight: '700',
-                        background: s.advancedData.trendScore > 1.2 ? 'rgba(16, 185, 129, 0.15)' : s.advancedData.trendScore < 0.8 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255,255,255,0.05)',
-                        color: s.advancedData.trendScore > 1.2 ? 'var(--success)' : s.advancedData.trendScore < 0.8 ? 'var(--error)' : 'var(--text-muted)',
+                        background: s.advancedData.trendRatio > 1.2 ? 'rgba(16, 185, 129, 0.15)' : s.advancedData.trendRatio < 0.8 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255,255,255,0.05)',
+                        color: s.advancedData.trendRatio > 1.2 ? 'var(--success)' : s.advancedData.trendRatio < 0.8 ? 'var(--error)' : 'var(--text-muted)',
                       }}>
-                        {s.advancedData.trendScore > 1.05 ? '↑' : s.advancedData.trendScore < 0.95 ? '↓' : '•'} 
-                        {Math.abs((s.advancedData.trendScore - 1) * 100).toFixed(0)}%
+                        {s.advancedData.trendRatio > 1.05 ? '↑' : s.advancedData.trendRatio < 0.95 ? '↓' : '•'}
+                        {Math.abs((s.advancedData.trendRatio - 1) * 100).toFixed(0)}%
                       </span>
                     )}
                   </td>

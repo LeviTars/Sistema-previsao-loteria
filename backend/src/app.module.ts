@@ -7,6 +7,8 @@ import { DrawModule } from './modules/draw/draw.module';
 import { StatsModule } from './modules/stats/stats.module';
 import { GeneratorModule } from './modules/generator/generator.module';
 import { WorkerModule } from './workers/worker.module';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
 
 @Module({
   imports: [
@@ -24,9 +26,7 @@ import { WorkerModule } from './workers/worker.module';
     GeneratorModule,
     WorkerModule,
   ],
-  controllers: [],
-  providers: [],
+  controllers: [AppController],
+  providers: [AppService],
 })
 export class AppModule {}
-
-

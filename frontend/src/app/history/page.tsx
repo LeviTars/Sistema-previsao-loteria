@@ -1,44 +1,44 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getHistory, clearHistory } from '@/lib/api';
+import type { GeneratedGame } from '@/lib/types';
 import { History as HistoryIcon, Calendar, Search, X, Filter, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { format } from 'date-fns';
 
 export default function HistoryPage() {
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<GeneratedGame[]>([]);
   const [loading, setLoading] = useState(true);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [showFilters, setShowFilters] = useState(false);
 
-  useEffect(() => {
-    fetchHistory();
-  }, [startDate, endDate]);
-
-  const fetchHistory = () => {
-    setLoading(true);
+  const fetchHistory = useCallback(() => {
     getHistory({ startDate, endDate }).then(res => {
       setHistory(res.data);
       setLoading(false);
     }).catch(() => setLoading(false));
-  };
+  }, [startDate, endDate]);
+
+  useEffect(() => {
+    fetchHistory();
+  }, [fetchHistory]);
 
   const handleClearHistory = async () => {
     if (confirm('Tem certeza que deseja apagar todo o histórico de jogos gerados? Esta ação não pode ser desfeita.')) {
       try {
         await clearHistory();
         fetchHistory();
-      } catch (err) {
+      } catch {
         alert('Erro ao limpar histórico.');
       }
     }
   };
 
   const filteredHistory = history.filter(item => {
-    const gameName = item.lottery.name.toLowerCase();
+    const gameName = item.lottery?.name.toLowerCase() ?? '';
     const numbers = item.numbers.join(' ');
     const search = searchTerm.toLowerCase();
     return gameName.includes(search) || numbers.includes(search);
@@ -50,15 +50,16 @@ export default function HistoryPage() {
     9: 'Setembro', 10: 'Outubro', 11: 'Novembro', 12: 'Dezembro'
   };
 
-  const renderSpecialItem = (item: any, label: string, value: any) => {
-    const isMilionaria = item.lottery.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'maismilionaria';
-    const isDiaDeSorte = item.lottery.name.toLowerCase().replace(/[^a-z0-9]/g, '') === 'diadesorte';
+  const renderSpecialItem = (item: GeneratedGame, label: string, value: unknown) => {
+    const lotteryName = item.lottery?.name ?? '';
+    const isMilionaria = lotteryName.toLowerCase().replace(/[^a-z0-9]/g, '') === 'maismilionaria';
+    const isDiaDeSorte = lotteryName.toLowerCase().replace(/[^a-z0-9]/g, '') === 'diadesorte';
 
     if (isMilionaria && Array.isArray(value)) {
       return (
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginLeft: '0.5rem' }}>
           {value.map((v, idx) => (
-            <div key={idx} className="trevo" style={{ width: '28px', height: '28px', fontSize: '0.7rem' }}>{v}</div>
+            <div key={idx} className="trevo" style={{ width: '28px', height: '28px', fontSize: '0.7rem' }}>{String(v)}</div>
           ))}
         </div>
       );
@@ -84,7 +85,7 @@ export default function HistoryPage() {
       <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', marginLeft: '0.5rem' }}>
         <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', opacity: 0.6 }}>{label}:</span>
         <span style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
-          {Array.isArray(value) ? value.join(', ') : value}
+          {Array.isArray(value) ? value.join(', ') : String(value)}
         </span>
       </div>
     );
@@ -175,7 +176,10 @@ export default function HistoryPage() {
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1.25rem' }}>
-          {filteredHistory.map((item) => (
+          {filteredHistory.map((item) => {
+            const lotteryName = item.lottery?.name ?? 'desconhecida';
+            const lotterySlug = lotteryName.toLowerCase().replace(/[^a-z0-9]/g, '');
+            return (
             <div key={item.id} className="glass-card shadow-premium" style={{ 
               display: 'flex', 
               justifyContent: 'space-between', 
@@ -186,21 +190,21 @@ export default function HistoryPage() {
             }}>
               <div style={{ flex: '1 1 300px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
-                  <div className={`ball ${item.lottery.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`} style={{ width: '28px', height: '28px', fontSize: '0.7rem' }}>
-                    {item.lottery.name.charAt(0).toUpperCase()}
+                  <div className={`ball ${lotterySlug}`} style={{ width: '28px', height: '28px', fontSize: '0.7rem' }}>
+                    {lotteryName.charAt(0).toUpperCase()}
                   </div>
                   <span style={{ fontWeight: '800', textTransform: 'uppercase', letterSpacing: '1px', fontSize: '1rem', color: 'var(--text)' }}>
-                    {item.lottery.name}
+                    {lotteryName}
                   </span>
                 </div>
                 
                 <div className="numbers-display" style={{ marginBottom: 0 }}>
                   {item.numbers.map((n: number, idx: number) => (
-                    <div key={`${item.id}-${idx}`} className={`ball ${item.lottery.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`} style={{ width: '36px', height: '36px', fontSize: '0.9rem' }}>
+                    <div key={`${item.id}-${idx}`} className={`ball ${lotterySlug}`} style={{ width: '36px', height: '36px', fontSize: '0.9rem' }}>
                       {n.toString().padStart(2, '0')}
                     </div>
                   ))}
-                  {item.specialItems && Object.entries(item.specialItems as any).map(([label, value]: [string, any]) => (
+                  {item.specialItems && Object.entries(item.specialItems).map(([label, value]) => (
                     <div key={label} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                       {renderSpecialItem(item, label, value)}
                     </div>
@@ -232,7 +236,8 @@ export default function HistoryPage() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </main>

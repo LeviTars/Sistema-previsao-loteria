@@ -1,7 +1,14 @@
-import { Module, Controller, Get, Param, Post } from '@nestjs/common';
+import {
+  Module,
+  Controller,
+  Get,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { StatsService } from './stats.service';
 import { LotteryModule } from '../lottery/lottery.module';
-
+import { AdminApiKeyGuard } from '../../common/guards/admin-api-key.guard';
 
 @Controller('stats')
 export class StatsController {
@@ -18,6 +25,7 @@ export class StatsController {
   }
 
   @Post('update/:lottery')
+  @UseGuards(AdminApiKeyGuard)
   async update(@Param('lottery') lottery: string) {
     return this.statsService.updateStats(lottery);
   }

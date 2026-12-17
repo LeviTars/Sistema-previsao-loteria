@@ -19,4 +19,3 @@ import { IngestionScheduler } from './ingestion.scheduler';
   exports: [BullModule],
 })
 export class WorkerModule {}
-

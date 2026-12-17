@@ -17,20 +17,31 @@ export class IngestionProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<any, any, string>): Promise<any> {
+  async process(job: Job<unknown, void, string>): Promise<void> {
     this.logger.log(`Processing ingestion job: ${job.name}`);
-    
+
     const allLotteries = await this.lotteryService.findAll();
+    const configuredBatchSize = Number.parseInt(
+      process.env.HISTORY_SYNC_BATCH_SIZE ?? '20',
+      10,
+    );
+    const historyBatchSize = Number.isInteger(configuredBatchSize)
+      ? Math.min(Math.max(configuredBatchSize, 1), 100)
+      : 20;
 
     for (const lot of allLotteries) {
       try {
-        this.logger.log(`Ingesting data for ${lot.name}...`);
-        await this.drawService.ingestLatest(lot.name);
-        
+        this.logger.log(
+          `Synchronizing up to ${historyBatchSize} draws for ${lot.name}...`,
+        );
+        await this.drawService.backfillHistory(lot.name, historyBatchSize);
+
         this.logger.log(`Updating stats for ${lot.name}...`);
         await this.statsService.updateStats(lot.name);
-      } catch (error) {
-        this.logger.error(`Error processing ${lot.name}: ${error.message}`);
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error ? error.message : 'Unknown error';
+        this.logger.error(`Error processing ${lot.name}: ${message}`);
       }
     }
 
@@ -38,6 +49,5 @@ export class IngestionProcessor extends WorkerHost {
     await this.statsService.runHeavyAnalysis();
 
     this.logger.log('Ingestion job completed');
-
   }
 }

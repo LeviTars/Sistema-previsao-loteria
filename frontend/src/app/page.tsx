@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { getLotteries, getDraws, syncDraws } from '@/lib/api';
-import { TrendingUp, Dices, History, RefreshCw, Trophy, AlertCircle, CheckCircle2, Search } from 'lucide-react';
+import type { Draw, DrawDetails, Lottery } from '@/lib/types';
+import { RefreshCw, Trophy, AlertCircle, CheckCircle2, Search } from 'lucide-react';
 import Link from 'next/link';
 
 export default function Dashboard() {
-  const [lotteries, setLotteries] = useState<any[]>([]);
-  const [results, setResults] = useState<any>({});
-  const [loading, setLoading] = useState(true);
+  const [lotteries, setLotteries] = useState<Lottery[]>([]);
+  const [results, setResults] = useState<Record<string, Draw>>({});
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState({ text: '', type: '' });
   const [searchTerm, setSearchTerm] = useState('');
@@ -18,18 +18,19 @@ export default function Dashboard() {
       const { data: lots } = await getLotteries();
       setLotteries(lots);
 
-      const resMap: any = {};
-      for (const lot of lots) {
-        const { data: draws } = await getDraws(lot.name);
-        if (draws.length > 0) {
-          resMap[lot.name] = draws[0];
-        }
-      }
+      const drawResponses = await Promise.all(
+        (lots as Lottery[]).map(async (lottery) => ({
+          lottery: lottery.name,
+          draws: (await getDraws(lottery.name)).data as Draw[],
+        })),
+      );
+      const resMap: Record<string, Draw> = {};
+      drawResponses.forEach(({ lottery, draws }) => {
+        if (draws[0]) resMap[lottery] = draws[0];
+      });
       setResults(resMap);
     } catch (err) {
       console.error('Failed to load dashboard data', err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -45,28 +46,22 @@ export default function Dashboard() {
       await loadData();
       setSyncMessage({ text: 'Resultados atualizados com sucesso!', type: 'success' });
       setTimeout(() => setSyncMessage({ text: '', type: '' }), 3000);
-    } catch (err) {
+    } catch {
       setSyncMessage({ text: 'Erro ao sincronizar. Tente novamente mais tarde.', type: 'error' });
     } finally {
       setSyncing(false);
     }
   };
 
-  const MONTHS: Record<number, string> = {
-    1: 'Janeiro', 2: 'Fevereiro', 3: 'Março', 4: 'Abril',
-    5: 'Maio', 6: 'Junho', 7: 'Julho', 8: 'Agosto',
-    9: 'Setembro', 10: 'Outubro', 11: 'Novembro', 12: 'Dezembro'
-  };
-
-  const renderExtraInfo = (name: string, details: any) => {
+  const renderExtraInfo = (name: string, details?: DrawDetails | null) => {
     if (!details) return null;
     const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
     if (slug === 'maismilionaria' && (details.listaTrevos || details.trevosSorteados)) {
-      const trevos = details.listaTrevos || details.trevosSorteados;
+      const trevos = details.listaTrevos ?? details.trevosSorteados ?? [];
       return (
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginLeft: '0.25rem' }}>
-          {trevos.map((t: any, i: number) => (
+          {trevos.map((t, i) => (
             <div key={`trevo-${i}`} className="trevo" style={{ width: '32px', height: '32px', fontSize: '0.8rem' }}>{t}</div>
           ))}
         </div>
@@ -125,7 +120,7 @@ export default function Dashboard() {
     <main className="container animate-slide-up">
       <header style={{ marginBottom: '2.5rem', textAlign: 'center' }}>
         <h1 className="title">Analise Loterias</h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: 'clamp(0.9rem, 2vw, 1.1rem)' }}>Estatísticas reais e geração de jogos otimizados</p>
+        <p style={{ color: 'var(--text-muted)', fontSize: 'clamp(0.9rem, 2vw, 1.1rem)' }}>Resultados oficiais, estatísticas descritivas e geração transparente de combinações</p>
       </header>
 
       <div style={{ 
@@ -178,7 +173,7 @@ export default function Dashboard() {
       )}
 
       <div className="lottery-grid">
-        {filteredLotteries.map((lot: any) => {
+        {filteredLotteries.map((lot) => {
           const draw = results[lot.name];
           const formattedSlug = lot.name.toLowerCase().replace(/[^a-z0-9]/g, '');
           return (
@@ -212,7 +207,6 @@ export default function Dashboard() {
                   (() => {
                     const slug = formattedSlug;
                     const len = draw.numbers.length;
-                    console.log(`Rendering ${slug} with ${len} numbers:`, draw.numbers);
                     if (slug === 'duplasena' && len === 12) {
                       return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
@@ -253,12 +247,12 @@ export default function Dashboard() {
  
               <div className="card-footer">
                 {draw ? (
-                  draw.prizeValue > 0 && (
+                  (draw.prizeValue ?? 0) > 0 && (
                     <div className="prize-box">
                       <Trophy size={20} color="var(--success)" />
                       <div style={{ display: 'flex', flexDirection: 'column' }}>
                         <span style={{ fontSize: '0.75rem', fontWeight: 'bold', textTransform: 'uppercase', opacity: 0.6 }}>Estimativa Próximo Concurso</span>
-                        <span className="prize-amount">{formatCurrency(draw.prizeValue)}</span>
+                        <span className="prize-amount">{formatCurrency(draw.prizeValue ?? 0)}</span>
                       </div>
                     </div>
                   )

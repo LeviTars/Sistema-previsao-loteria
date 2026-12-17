@@ -3,14 +3,16 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getLotteries, generateBet } from '@/lib/api';
+import type { GeneratedGame, Lottery } from '@/lib/types';
+import axios from 'axios';
 import { Dices, ShieldCheck, AlertCircle, TrendingUp } from 'lucide-react';
 
 function GeneratorContent() {
   const searchParams = useSearchParams();
-  const [lotteries, setLotteries] = useState<any[]>([]);
+  const [lotteries, setLotteries] = useState<Lottery[]>([]);
   const [selectedLottery, setSelectedLottery] = useState(searchParams.get('lottery') || '');
   const [selectedQuantity, setSelectedQuantity] = useState(6);
-  const [generatedGame, setGeneratedGame] = useState<any>(null);
+  const [generatedGame, setGeneratedGame] = useState<GeneratedGame | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -40,14 +42,17 @@ function GeneratorContent() {
     try {
       const { data } = await generateBet(selectedLottery, selectedQuantity);
       setGeneratedGame(data);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Erro ao gerar jogo. Certifique-se de que os dados foram ingeridos.');
+    } catch (error: unknown) {
+      const message = axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message
+        : undefined;
+      setError(message || 'Erro ao gerar jogo. Verifique se a API está disponível.');
     } finally {
       setLoading(false);
     }
   };
 
-  const renderSpecialItem = (key: string, value: any) => {
+  const renderSpecialItem = (key: string, value: unknown) => {
     const isMilionaria = selectedLottery === 'maismilionaria';
     const isDiaDeSorte = selectedLottery === 'diadesorte';
 
@@ -82,7 +87,7 @@ function GeneratorContent() {
     }
 
     return (
-      <div className="ball" style={{ background: 'var(--accent)', color: 'black' }}>{value}</div>
+      <div className="ball" style={{ background: 'var(--accent)', color: 'black' }}>{String(value)}</div>
     );
   };
 
@@ -139,7 +144,7 @@ function GeneratorContent() {
           onClick={handleGenerate}
           disabled={loading || !selectedLottery}
         >
-          {loading ? 'Processando Inteligência...' : <><Dices size={24} /> Gerar Aposta Otimizada</>}
+          {loading ? 'Gerando combinação...' : <><Dices size={24} /> Gerar combinação</>}
         </button>
 
         {error && (
@@ -216,7 +221,7 @@ function GeneratorContent() {
 
           {generatedGame.specialItems && (
             <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '2rem', marginTop: '2rem' }}>
-              {Object.entries(generatedGame.specialItems).map(([key, value]: [string, any]) => (
+              {Object.entries(generatedGame.specialItems).map(([key, value]) => (
                 <div key={key} style={{ marginBottom: '1.5rem' }}>
                   <span className="special-label" style={{ fontSize: '0.9rem', marginBottom: '1rem' }}>{key === 'matches' ? 'Palpites Sugeridos' : key}</span>
                   <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -230,7 +235,9 @@ function GeneratorContent() {
           <div style={{ marginTop: '2.5rem', padding: '1rem', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-md)', display: 'inline-block' }}>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <TrendingUp size={16} color="var(--primary)" />
-              Otimizado via Algoritmo Genético e Análise de Probabilidade Poisson
+              {generatedGame.strategyUsed === 'validated_model'
+                ? 'Modelo validado fora da amostra nesta base histórica'
+                : 'Combinação aleatória com filtros de composição; não aumenta a chance matemática do sorteio'}
             </p>
           </div>
         </div>
